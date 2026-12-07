@@ -1,0 +1,431 @@
+%% IEEE Conference Proceedings Template
+%% Compile with pdfLaTeX on Overleaf
+%% Template source: https://www.ieee.org/conferences/publishing/templates.html
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+%% ---- Placeholder box for figures you will add later ----
+%% Replace each \figplaceholder{...} with:
+%%     \includegraphics[width=\columnwidth]{yourfile.png}
+\newcommand{\figplaceholder}[2]{%
+  \fbox{\begin{minipage}[c][#2][c]{0.95\columnwidth}
+  \centering \textcolor{gray}{\textit{#1}}
+  \end{minipage}}%
+}
+
+\begin{document}
+
+\title{Design and Implementation of a 3-Bit Flash ADC\\Digital Voltmeter}
+
+\author{
+\IEEEauthorblockN{Author One}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{BRAC University}\\
+Dhaka, Bangladesh \\
+email@g.bracu.ac.bd}
+\and
+\IEEEauthorblockN{Author Two}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{BRAC University}\\
+Dhaka, Bangladesh \\
+email@g.bracu.ac.bd}
+\and
+\IEEEauthorblockN{Author Three}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{BRAC University}\\
+Dhaka, Bangladesh \\
+email@g.bracu.ac.bd}
+}
+
+\maketitle
+
+\begin{abstract}
+This paper presents the design and hardware implementation of a digital
+voltmeter based on a 3-bit flash analog-to-digital converter (ADC) for the
+measurement of DC voltages in the range of 0~V to 7~V. The system performs
+quantization through parallel comparison, in which the unknown input voltage
+is simultaneously evaluated against seven reference thresholds derived from a
+Zener-stabilized resistive ladder. The resulting thermometer-coded output is
+converted to binary by a priority encoder, corrected for logic polarity by an
+inverter stage, and rendered on a seven-segment display through a
+BCD-to-seven-segment decoder. The converter operates asynchronously and
+requires no clock, no microcontroller and no software, so that the entire
+conversion process is realized in discrete analog and digital hardware. The
+motivation for this approach is pedagogical: contemporary measurement systems
+almost universally delegate conversion to an embedded peripheral, which
+conceals the underlying principle. Constructing the converter from
+individual comparators and logic devices makes each stage of the conversion
+directly observable and measurable. The completed prototype resolves the
+input to 1~V per step across eight quantization levels and displays the
+result continuously in real time.
+\end{abstract}
+
+\begin{IEEEkeywords}
+flash ADC, digital voltmeter, quantization, voltage comparator, priority
+encoder, thermometer code, seven-segment display
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Analog-to-digital conversion underpins nearly all modern instrumentation, yet
+in most practical designs it is performed inside a microcontroller peripheral
+whose internal operation is invisible to the user. The conversion appears as
+a single function call, and the sequence of physical comparisons that produces
+the digital result is abstracted away entirely.
+
+This work reconstructs that process explicitly. A flash converter, also known
+as a parallel converter, compares the input against every quantization
+threshold at the same instant rather than searching for the correct level
+sequentially \cite{floyd}. This makes it the fastest of the common ADC
+architectures, at the cost of requiring $2^{n}-1$ comparators for an $n$-bit
+result. For a 3-bit converter this amounts to seven comparators producing
+eight distinct output levels.
+
+Because every comparison occurs in parallel, no clock is required and no
+control sequencing is necessary. The converter is therefore fully
+asynchronous: the displayed digit tracks the input continuously, and the
+conversion time is limited only by the propagation delay of the signal chain.
+
+The objectives of this work were:
+
+\begin{itemize}
+\item to generate a stable, uniformly spaced set of reference thresholds
+using Zener regulation and a resistive divider network;
+\item to produce a thermometer-coded representation of the input through
+parallel voltage comparison;
+\item to encode and display the result using standard logic devices, without
+recourse to any programmable component.
+\end{itemize}
+
+\section{Implementation}
+
+\subsection{Flash Converter Principle}
+
+A 3-bit flash ADC employs $2^{3}-1 = 7$ comparators, each supplied with a
+distinct reference voltage $V_{k}$ for $k = 1, 2, \ldots, 7$. The unknown
+input $V_{in}$ is applied simultaneously to all seven comparators. Each
+comparator changes state when the input crosses its own threshold.
+
+Because the thresholds are monotonically ordered, the comparator outputs
+switch in sequence as the input rises. The resulting pattern is a
+\textit{thermometer code}: every comparator below the input level is active
+and every comparator above it is inactive, by analogy with the mercury column
+of a thermometer. A priority encoder subsequently converts this
+representation into a compact binary word.
+
+\subsection{Zener-Stabilized Reference Generation}
+
+The accuracy of a flash converter is bounded by the accuracy of its reference
+ladder, since a comparator can be no more accurate than the threshold it is
+given. A battery supply alone is unsuitable, as its terminal voltage falls
+progressively during discharge and every threshold would drift with it.
+
+A two-stage regulation and attenuation network was therefore adopted. The
+9~V supply feeds a potentiometer acting as a bias resistor, which is placed
+in series with a 7.5~V Zener diode (1N4737A). The diode operates in reverse
+breakdown and clamps its cathode node to a fixed 7.5~V largely independent of
+supply variation.
+
+To obtain the 7~V full-scale reference required for 1~V quantization steps, a
+500~$\Omega$ calibration resistor $R_{cal}$ is inserted between the Zener
+cathode and the top of the ladder. The measurement branch consists of this
+resistor together with the seven 1~k$\Omega$ ladder resistors:
+
+\begin{equation}
+R_{branch} = R_{cal} + \sum_{i=1}^{7} R_{i} = 0.5~\text{k}\Omega + 7.0~\text{k}\Omega = 7.5~\text{k}\Omega
+\end{equation}
+
+The Zener voltage across this branch establishes a constant current:
+
+\begin{equation}
+I_{ladder} = \frac{V_{Z}}{R_{branch}} = \frac{7.5~\text{V}}{7.5~\text{k}\Omega} = 1~\text{mA}
+\end{equation}
+
+This 1~mA produces a drop across the calibration resistor of
+
+\begin{equation}
+V_{drop} = I_{ladder} \times R_{cal} = 1~\text{mA} \times 0.5~\text{k}\Omega = 0.5~\text{V}
+\end{equation}
+
+so that, by Kirchhoff's Voltage Law, the top of the ladder is fixed at
+
+\begin{equation}
+V_{7} = V_{Z} - V_{drop} = 7.5~\text{V} - 0.5~\text{V} = 7.0~\text{V}
+\end{equation}
+
+With 7.0~V distributed across seven equal series resistors carrying a common
+current, each element drops
+
+\begin{equation}
+\Delta V = \frac{V_{7}}{7} = \frac{7~\text{V}}{7} = 1~\text{V}
+\end{equation}
+
+and the node voltages follow the divider relation
+
+\begin{equation}
+V_{k} = V_{7} \times \frac{k}{7}, \qquad k = 1, 2, \ldots, 7
+\end{equation}
+
+yielding seven uniformly spaced thresholds from 1~V to 7~V. It is worth
+noting that matching between the ladder resistors matters more than their
+absolute value: a common tolerance error affects all seven equally and
+preserves uniform spacing, whereas a mismatch between individual elements
+distorts it.
+
+\subsection{Comparator Stage}
+
+Seven LM339 comparator channels, contained in two quad packages, perform the
+parallel comparison. The input voltage is connected to the inverting terminal
+of every comparator while each ladder node drives one non-inverting terminal,
+giving the output relation
+
+\begin{equation}
+V_{out,k} =
+\begin{cases}
+\text{LOW} & \text{if } V_{in} > V_{k}\\
+\text{HIGH} & \text{if } V_{in} < V_{k}
+\end{cases}
+\end{equation}
+
+This produces an active-low thermometer code directly compatible with the
+active-low inputs of the priority encoder.
+
+The comparators are supplied from the unregulated 9~V rail rather than the
+5~V logic rail. This is required by the device's common-mode input range,
+which extends only to approximately 1.5~V below the positive supply
+\cite{lm339}. Operation from 5~V would restrict valid input voltages to
+roughly 3.5~V, rendering the four highest thresholds unusable, whereas a 9~V
+supply extends the range to approximately 7.5~V and accommodates the full
+input span.
+
+\subsection{Encoding and Display}
+
+The seven comparator outputs drive a 74LS148 8-to-3 line priority encoder
+\cite{ls148}. Priority encoding is essential here rather than incidental: in a
+thermometer code several inputs are asserted simultaneously, a condition an
+ordinary encoder cannot resolve. The priority encoder responds only to the
+highest-order active input, which corresponds to the highest threshold the
+input has crossed. A secondary benefit is inherent tolerance to bubble
+errors, in which comparator offset mismatch near a transition produces a gap
+in the thermometer pattern; because only the highest active line is
+considered, such gaps are ignored.
+
+The encoder outputs are active-low, whereas the 74LS47 BCD-to-seven-segment
+decoder requires active-high inputs \cite{ls47}. Three gates of a 7404 hex
+inverter restore the correct polarity. The decoder drives a common-anode
+display, which suits its active-low open-collector outputs.
+
+\begin{figure}[!t]
+\centering
+% \includegraphics[width=\columnwidth]{schematic.png}
+\figplaceholder{Insert schematic diagram here}{6.5cm}
+\caption{Complete schematic of the 3-bit flash ADC digital voltmeter.}
+\label{fig:schematic}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+% \includegraphics[width=\columnwidth]{setup.png}
+\figplaceholder{Insert photograph of breadboard assembly here}{6cm}
+\caption{Hardware prototype assembled on solderless breadboard.}
+\label{fig:setup}
+\end{figure}
+
+\subsection{Supply Architecture}
+
+Two supply rails are required. The comparator stage operates from the 9~V
+battery directly, for the common-mode reasons described above, while all
+74-series logic devices operate from a 5~V rail produced by a 7805 linear
+regulator. The regulator additionally isolates the logic from the progressive
+voltage sag of the battery during operation. Both rails share a common
+ground.
+
+\subsection{Components Required Beyond the Schematic}
+
+Several components necessary for reliable physical operation are not
+represented on an idealized schematic, and their omission produced observable
+faults during construction.
+
+\textit{1) Pull-up resistors:} the LM339 has an open-collector output stage
+capable of sinking current but not sourcing it. When the output transistor is
+off the pin floats, and a floating TTL input settles near 1.5~V, within the
+undefined region between the guaranteed logic thresholds. Seven pull-up
+resistors were added between the comparator outputs and the 5~V rail. Because
+the output is open-collector, the pull-up may be referenced to a rail
+different from the device supply, which conveniently provides the level
+translation between the 9~V comparator stage and the 5~V logic stage.
+
+\textit{2) Segment current-limiting resistors:} the 74LS47 outputs are
+open-collector and rated to sink a maximum of 24~mA per segment. Connected
+directly to the display, the current would be limited only by the saturation
+resistance of the output transistor and the bulk resistance of the LED,
+readily exceeding this rating. Seven 330~$\Omega$ resistors were inserted in
+series, giving
+
+\begin{equation}
+I_{seg} = \frac{V_{CC} - V_{LED} - V_{sat}}{R} \approx \frac{5 - 2.0 - 0.4}{330} \approx 8~\text{mA}
+\end{equation}
+
+\textit{3) Decoupling capacitors:} each logic switching event draws a brief
+current transient, and the parasitic inductance of breadboard interconnect
+opposes such rapid changes, producing local supply depression and ground
+bounce. A 100~nF ceramic capacitor was placed directly across the supply pins
+of each device, with leads kept short so as not to reintroduce the very
+inductance being bypassed.
+
+\textit{4) Regulator capacitors:} 10~$\mu$F electrolytic capacitors were
+fitted at the regulator input and output for loop stability and load
+transient response, as specified by the device datasheet.
+
+\subsection{Challenges and Solutions}
+
+\textit{1) Logic polarity mismatch:} the encoder produces active-low binary
+outputs while the display decoder expects active-high inputs. Direct
+connection would display the complement of the intended digit. Inverter
+stages were introduced between the two blocks to restore standard polarity.
+
+\textit{2) Reference calibration:} although the Zener provided nominal
+regulation, achieving precise 1~V threshold spacing required the ladder input
+to be trimmed to exactly 7.00~V. This was accomplished using the calibration
+resistor in combination with the potentiometer, which simultaneously sets the
+Zener bias current and provides fine adjustment.
+
+\textit{3) Indeterminate comparator outputs:} before pull-up resistors were
+fitted, the displayed digit was observed to be unstable near transitions.
+This was traced to floating open-collector outputs presenting an
+indeterminate level to the encoder, and was resolved as described above.
+
+\textit{4) Discontinuous breadboard supply rails:} the assembly spans several
+solderless breadboards, and it was found that the power rails of the boards
+used are internally divided at their midpoint, forming two electrically
+isolated segments per rail rather than one continuous conductor. Devices
+positioned beyond the division consequently received no supply return despite
+apparently correct wiring. The condition was diagnosed by using a series
+LED and resistor as a continuity indicator, progressively probing along each
+rail until the point of discontinuity was located, and corrected by bridging
+the segments with jumper links.
+
+\textit{5) Fault isolation under excessive current draw:} during
+commissioning an abnormal current draw was observed, evidenced by rapid
+heating of the regulator. To diagnose this without risking further component
+damage, a 330~$\Omega$ resistor was inserted in series with the supply,
+limiting the total current to approximately 25~mA. This permitted the circuit
+to be powered safely while devices were removed successively and the series
+resistor monitored, allowing the offending section to be identified by
+elimination rather than by inspection.
+
+\section{Results}
+
+Table~\ref{tab:quant} summarizes the measured quantization intervals and the
+corresponding digital outputs. The converter truncates rather than rounds, so
+the displayed value corresponds to the greatest integer not exceeding the
+input; the quantization error therefore lies between 0 and $-1$~LSB.
+
+\begin{table}[!t]
+\caption{ADC Quantization and Output Mapping}
+\label{tab:quant}
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Input Range} & \textbf{Binary Output} & \textbf{Display} \\
+\midrule
+$0~\text{V} \leq V_{in} < 1~\text{V}$ & 000 & 0 \\
+$1~\text{V} \leq V_{in} < 2~\text{V}$ & 001 & 1 \\
+$2~\text{V} \leq V_{in} < 3~\text{V}$ & 010 & 2 \\
+$3~\text{V} \leq V_{in} < 4~\text{V}$ & 011 & 3 \\
+$4~\text{V} \leq V_{in} < 5~\text{V}$ & 100 & 4 \\
+$5~\text{V} \leq V_{in} < 6~\text{V}$ & 101 & 5 \\
+$6~\text{V} \leq V_{in} < 7~\text{V}$ & 110 & 6 \\
+$V_{in} \geq 7~\text{V}$ & 111 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+% \includegraphics[width=\columnwidth]{display.png}
+\figplaceholder{Insert photograph of display under test here}{5cm}
+\caption{Prototype displaying a quantized reading for an applied test voltage.}
+\label{fig:display}
+\end{figure}
+
+\section{Conclusion}
+
+\subsection{Project Outcomes}
+
+A functional microcontroller-free digital voltmeter was realized using a
+3-bit flash ADC architecture. The Zener-stabilized reference ladder produced
+stable threshold voltages at 1~V spacing, the comparator bank generated
+correct thermometer-coded outputs, and inputs across the 0~V to 7~V range
+were successfully displayed on a seven-segment display. Conversion is
+continuous and asynchronous, with no clock or control sequencing of any kind.
+
+Beyond the functional result, the construction process demonstrated that an
+idealized schematic is an incomplete specification for a physical build.
+Pull-up resistors, current limiting and local decoupling are not optional
+refinements but conditions for correct operation, and their absence produced
+faults that resembled logic errors rather than the electrical omissions they
+were.
+
+\subsection{Future Improvements}
+
+\textit{1) Increased resolution:} extending the converter to four bits would
+halve the quantization step to 0.5~V, requiring fifteen comparators and two
+cascaded encoders. Alternatively, displacing every threshold downward by half
+a step would convert the present truncating behaviour into rounding,
+improving the worst-case error from $-1$~LSB to $\pm 0.5$~LSB at no
+additional component cost.
+
+\textit{2) Bipolar input range:} extending measurement to $-7$~V through
+$+7$~V requires fifteen quantization levels and a negative supply rail, since
+the comparator inputs may not fall below the negative supply pin. A
+significant consequence is that the open-collector output stage would then
+pull down to the negative rail, requiring clamp diodes on every output to
+protect the TTL encoder inputs. The most economical arrangement identified is
+a folding architecture, in which paired comparators testing $V_{in} > +k$ and
+$V_{in} < -k$ have their open-collector outputs tied to a common node under a
+single pull-up. The resulting wired-AND asserts whenever $|V_{in}| > k$,
+producing the magnitude directly and permitting the existing encoder,
+inverter and display stages to be reused unmodified, with polarity indicated
+separately by one additional comparator.
+
+\textit{3) Fractional display:} additional decoding stages and a second digit
+would permit representation of values to a resolution finer than one volt.
+
+\begin{thebibliography}{00}
+
+\bibitem{floyd} T. L. Floyd, \textit{Digital Fundamentals}, 11th ed.
+Upper Saddle River, NJ, USA: Pearson, 2015.
+
+\bibitem{lm339} Texas Instruments, ``LM339 quad differential comparator
+datasheet,'' Texas Instruments, Dallas, TX, USA, 2024. [Online]. Available:
+https://www.ti.com/lit/ds/symlink/lm339.pdf
+
+\bibitem{ls148} Texas Instruments, ``SN74LS148 8-line to 3-line priority
+encoder datasheet,'' Texas Instruments, Dallas, TX, USA, 2024. [Online].
+Available: https://www.ti.com
+
+\bibitem{ls47} Texas Instruments, ``SN74LS47 BCD-to-seven-segment
+decoder/driver datasheet,'' Texas Instruments, Dallas, TX, USA, 2024.
+[Online]. Available: https://www.ti.com
+
+\bibitem{regulator} STMicroelectronics, ``L7805 positive voltage regulator
+datasheet,'' STMicroelectronics, Geneva, Switzerland, 2023. [Online].
+Available: https://www.st.com
+
+\bibitem{horowitz} P. Horowitz and W. Hill, \textit{The Art of Electronics},
+3rd ed. Cambridge, U.K.: Cambridge Univ. Press, 2015.
+
+\end{thebibliography}
+
+\end{document}
